@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
+
+    <title>Room Monitor</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background-color: #eeeeee;
+            margin: 0;
+        }
+
+        h1 {
+            margin-top: 40px;
+        }
+
+        .container {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .card {
+            background-color: white;
+            width: 260px;
+            margin: 15px;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+        }
+
+        .title {
+            font-size: 20px;
+            color: #555555;
+        }
+
+        .value {
+            font-size: 50px;
+            font-weight: bold;
+            margin-top: 15px;
+        }
+
+        .info {
+            margin-top: 20px;
+            color: #777777;
+        }
+
+        #status {
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>My Room Monitor</h1>
+
+    <!-- Connection Status -->
+    <div class="info">
+        Status:
+        <span id="status">Connecting...</span>
+    </div>
+
+
+    <!-- Temperature + Humidity -->
+    <div class="container">
+
+        <!-- Temperature -->
+        <div class="card">
+            <div class="title">
+                Temperature
+            </div>
+
+            <div class="value">
+                <span id="temperature">--</span>
+                &deg;C
+            </div>
+        </div>
+
+
+        <!-- Humidity -->
+        <div class="card">
+            <div class="title">
+                Humidity
+            </div>
+
+            <div class="value">
+                <span id="humidity">--</span>
+                %
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- Sensor Information -->
+    <div class="info">
+        Sensor reading:
+        <span id="reading">--</span>
+    </div>
+
+    <div class="info">
+        Sensor errors:
+        <span id="errors">--</span>
+    </div>
+
+    <div class="info">
+        Last updated:
+        <span id="lastUpdate">--</span>
+    </div>
+
+
+    <!-- MQTT.js Library -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
+
+    <script>
+        // =========================================================
+        // MQTT SETTINGS
+        // =========================================================
+
+        const broker =
+            "wss://78939c7f204d49fa9767782e8efbb727.s1.eu.hivemq.cloud:8884/mqtt";
+
+        const topic =
+            "room/monitor/data";
+
+        const options = {
+            username: "room_web",
+
+            password: "room_web",
+
+            clientId:
+                "room_dashboard_" +
+                Math.random()
+                    .toString(16)
+                    .substring(2, 10),
+
+            clean: true,
+
+            reconnectPeriod: 2000
+        };
+
+
+        // =========================================================
+        // CONNECT TO HIVEMQ
+        // =========================================================
+
+        const client =
+            mqtt.connect(
+                broker,
+                options
+            );
+
+
+        // =========================================================
+        // CONNECTED
+        // =========================================================
+
+        client.on(
+            "connect",
+            function () {
+                console.log(
+                    "Connected to HiveMQ"
+                );
+
+                document.getElementById(
+                    "status"
+                ).textContent =
+                    "Connected";
+
+
+                // Subscribe to ESP32 sensor data
+                client.subscribe(
+                    topic,
+                    function (error) {
+                        if (error) {
+                            console.log(
+                                "Subscribe error:",
+                                error
+                            );
+                        } else {
+                            console.log(
+                                "Subscribed to:",
+                                topic
+                            );
+                        }
+                    }
+                );
+            }
+        );
+
+
+        // =========================================================
+        // RECEIVE MQTT DATA
+        // =========================================================
+
+        client.on(
+            "message",
+            function (receivedTopic, message) {
+
+                // Ignore messages from other topics
+                if (receivedTopic !== topic) {
+                    return;
+                }
+
+
+                try {
+                    // Convert MQTT message to text
+                    const text =
+                        message.toString();
+
+                    console.log(
+                        "MQTT:",
+                        text
+                    );
+
+
+                    // Convert JSON text into JavaScript object
+                    const data =
+                        JSON.parse(text);
+
+
+                    // -------------------------------------------------
+                    // Temperature
+                    // -------------------------------------------------
+
+                    document.getElementById(
+                        "temperature"
+                    ).textContent =
+                        data.temperature;
+
+
+                    // -------------------------------------------------
+                    // Humidity
+                    // -------------------------------------------------
+
+                    document.getElementById(
+                        "humidity"
+                    ).textContent =
+                        data.humidity;
+
+
+                    // -------------------------------------------------
+                    // Reading Number
+                    // -------------------------------------------------
+
+                    document.getElementById(
+                        "reading"
+                    ).textContent =
+                        data.reading;
+
+
+                    // -------------------------------------------------
+                    // Sensor Errors
+                    // -------------------------------------------------
+
+                    document.getElementById(
+                        "errors"
+                    ).textContent =
+                        data.errors;
+
+
+                    // -------------------------------------------------
+                    // Last Updated
+                    // -------------------------------------------------
+
+                    const now =
+                        new Date();
+
+                    document.getElementById(
+                        "lastUpdate"
+                    ).textContent =
+                        now.toLocaleString();
+
+                } catch (error) {
+                    console.log(
+                        "JSON error:",
+                        error
+                    );
+                }
+            }
+        );
+
+
+        // =========================================================
+        // CONNECTION OFFLINE
+        // =========================================================
+
+        client.on(
+            "offline",
+            function () {
+                document.getElementById(
+                    "status"
+                ).textContent =
+                    "Offline";
+            }
+        );
+
+
+        // =========================================================
+        // RECONNECTING
+        // =========================================================
+
+        client.on(
+            "reconnect",
+            function () {
+                document.getElementById(
+                    "status"
+                ).textContent =
+                    "Reconnecting...";
+            }
+        );
+
+
+        // =========================================================
+        // MQTT ERROR
+        // =========================================================
+
+        client.on(
+            "error",
+            function (error) {
+                console.log(
+                    "MQTT error:",
+                    error
+                );
+
+                document.getElementById(
+                    "status"
+                ).textContent =
+                    "Connection error";
+            }
+        );
+    </script>
+
+</body>
+
+</html>
